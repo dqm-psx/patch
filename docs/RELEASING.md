@@ -11,7 +11,9 @@ a notes JSON file, the authored README, and the website checkout. The release
 tool's `prepare --help` lists the local paths and options.
 
 Enhanced uses the builder's default features. Translation only includes the
-same English translation, required technical support, and original-game fixes.
+same English translation, required technical support, and the fixes and text
+improvements explicitly selected for that edition. Feature categories do not
+determine edition membership.
 Each ZIP contains a BPS, CUE, README.txt, and BUILD.json. Game images are excluded.
 
 Review the README text that will be packaged and the rendered local webpage.
@@ -50,8 +52,11 @@ read-only check, run `python tools/update_release_readme.py`; add `--summary-onl
 to print the detailed summary. The helper does not modify the README.
 
 The homepage independently verifies the packages and renders its reviewed FAQ.
-Missing explanations or invalid packages stop the website update and appear as
-errors in Actions. Edition selection changes downloads, not the shared FAQ.
+FAQ coverage is an editorial choice: explanations may be combined or omitted,
+and an empty FAQ is valid. Package identities, edition selections, dependencies,
+and supplied FAQ content and feature references are still validated. Invalid
+metadata or packages stop the update and appear as errors in Actions. Edition
+selection changes downloads, not the shared FAQ.
 
 The homepage checks for new releases every six hours. Its build workflow can
 also be run immediately from Actions. If WEBSITE_DISPATCH_TOKEN is configured

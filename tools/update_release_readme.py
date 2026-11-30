@@ -115,19 +115,21 @@ def release_catalog(release, assets, read_asset):
         single_line(note)
     features = data.get('features')
     faq = data.get('faq')
-    if not isinstance(features, list) or not features or not isinstance(faq, list) or not faq:
-        raise ValueError('The release needs feature definitions and FAQ explanations')
+    if not isinstance(features, list) or not features or not isinstance(faq, list):
+        raise ValueError('The release needs feature definitions and an FAQ array')
     feature_ids = {single_line(feature['id']) for feature in features}
     if len(feature_ids) != len(features):
         raise ValueError('Duplicate feature ID')
     for feature in features:
         single_line(feature['name'])
         if (feature.get('category') not in (
-                'quality-of-life', 'restored-content', 'additional-content', 'bug-fix')
+                'quality-of-life', 'restored-content', 'additional-content', 'bug-fix',
+                'text-improvement')
                 or not isinstance(feature.get('requires'), list)
                 or not set(feature['requires']) <= feature_ids):
             raise ValueError('Invalid feature category or dependencies')
-    covered = set()
+        if 'translationOnly' in feature and type(feature['translationOnly']) is not bool:
+            raise ValueError('Invalid Translation only mark')
     answer_ids = set()
     for answer in faq:
         identifier = single_line(answer['id'])
@@ -137,14 +139,11 @@ def release_catalog(release, assets, read_asset):
         single_line(answer['question'])
         if (not isinstance(answer.get('answerHtml'), str) or not answer['answerHtml'].strip()
                 or answer.get('section') not in (
-                    'restored-content', 'quality-of-life', 'additional-content', 'bug-fixes')
+                    'restored-content', 'quality-of-life', 'additional-content', 'bug-fixes',
+                    'text-improvements', 'fonts')
                 or not isinstance(answer.get('features'), list)
-                or not answer['features']
                 or not set(answer['features']) <= feature_ids):
             raise ValueError('Invalid FAQ answer or feature references')
-        covered.update(answer['features'])
-    if covered != feature_ids:
-        raise ValueError('Every feature needs a FAQ explanation')
     editions = data.get('editions')
     names = {'enhanced': 'Enhanced', 'translation-only': 'Translation only'}
     if (not isinstance(editions, list) or len(editions) != 2
@@ -191,7 +190,7 @@ def selected_release(release, archive, read_asset):
     record = next((record for record in archive['releases']
                    if record['tag'] == release['tag_name']), None)
     if not record:
-        raise ValueError('A new release needs release.json with both editions and FAQ content')
+        raise ValueError('A new release needs release.json with both editions and feature metadata')
     verified_asset(assets, record['file'], record['bytes'], record['sha256'], record['tag'])
     return {
         'version': record['version'],
