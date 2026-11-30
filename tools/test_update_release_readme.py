@@ -73,16 +73,77 @@ class ReleaseSummaryTests(unittest.TestCase):
             self.assertIn('/releases/download/v1.0.74/' + edition['file'], result)
             self.assertIn(edition['name'], result)
 
-    def test_missing_feature_explanation_or_edition_holds_the_update(self):
-        missing_faq = copy.deepcopy(self.catalog)
-        missing_faq['faq'].pop()
-        missing_edition = copy.deepcopy(self.catalog)
-        missing_edition['editions'].pop()
-        for catalog in (missing_faq, missing_edition):
-            with self.subTest(catalog=catalog):
+    def test_omitted_and_combined_faq_answers_do_not_hold_the_update(self):
+        combined = copy.deepcopy(self.catalog['faq'][:1])
+        combined[0]['features'] = ['movement', 'truth-gate-fix']
+        general = copy.deepcopy(self.catalog['faq'][:1])
+        general[0]['features'] = []
+        for answers in ([], self.catalog['faq'][:1], combined, general):
+            with self.subTest(answers=answers):
+                catalog = copy.deepcopy(self.catalog)
+                catalog['faq'] = answers
+                release, raw = self.release(catalog)
+                data = readme.selected_release(release, self.archive, lambda identifier: raw)
+                self.assertEqual(data['faq'], answers)
+                self.assertIn('/releases/download/v1.0.74/', readme.summary(data))
+
+    def test_missing_edition_still_holds_the_update(self):
+        catalog = copy.deepcopy(self.catalog)
+        catalog['editions'].pop()
+        release, raw = self.release(catalog)
+        with self.assertRaisesRegex(ValueError, 'Enhanced and Translation only together'):
+            readme.selected_release(release, self.archive, lambda identifier: raw)
+
+    def test_v75_text_improvement_metadata_is_supported(self):
+        # Minimal reproduction of the metadata introduced by the published v75 catalog.
+        catalog = copy.deepcopy(self.catalog)
+        catalog['features'].append({
+            'id': 'battle-text-spacing', 'name': 'Proportional battle message text',
+            'category': 'text-improvement', 'translationOnly': True,
+            'requires': [], 'introduced': '1.0.75',
+        })
+        catalog['features'][0]['translationOnly'] = False
+        catalog['faq'].append({
+            'id': 'battle-message-text', 'section': 'text-improvements',
+            'question': 'What changed in the battle message text?',
+            'answerHtml': '<p>This change is included in Enhanced and Translation only.</p>',
+            'features': ['battle-text-spacing'],
+        })
+        catalog['version'] = '1.0.75'
+        for edition in catalog['editions']:
+            edition['features'].append('battle-text-spacing')
+            edition['build']['version'] = '1.0.75'
+            edition['file'] = edition['file'].replace('v1.0.74', 'v1.0.75')
+            edition['contents'] = [name.replace('v1.0.74', 'v1.0.75') for name in edition['contents']]
+        release, raw = self.release(catalog)
+        data = readme.selected_release(release, self.archive, lambda identifier: raw)
+        self.assertEqual(data, catalog)
+        self.assertIn('/releases/download/v1.0.75/', readme.summary(data))
+        catalog['faq'][-1]['section'] = 'fonts'
+        release, raw = self.release(catalog)
+        self.assertEqual(readme.selected_release(release, self.archive, lambda identifier: raw), catalog)
+
+    def test_invalid_metadata_and_selected_faq_still_hold_the_update(self):
+        cases = [
+            ('features', 'category', 'unknown-category'),
+            ('features', 'translationOnly', 1),
+            ('features', 'translationOnly', 'true'),
+            ('faq', 'section', 'unknown-section'),
+            ('faq', 'features', ['unknown-feature']),
+            ('faq', 'answerHtml', ''),
+        ]
+        for collection, key, value in cases:
+            with self.subTest(collection=collection, key=key, value=value):
+                catalog = copy.deepcopy(self.catalog)
+                catalog[collection][0][key] = value
                 release, raw = self.release(catalog)
                 with self.assertRaises(ValueError):
                     readme.selected_release(release, self.archive, lambda identifier: raw)
+        catalog = copy.deepcopy(self.catalog)
+        catalog['faq'] = None
+        release, raw = self.release(catalog)
+        with self.assertRaisesRegex(ValueError, 'FAQ array'):
+            readme.selected_release(release, self.archive, lambda identifier: raw)
 
     def test_mismatching_metadata_or_package_asset_is_rejected(self):
         release, raw = self.release()
